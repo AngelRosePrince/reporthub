@@ -9,7 +9,7 @@ import React, { useState, useEffect } from 'react';
 import { getReportById } from '@/lib/firestore';
 import { Report } from '@/types';
 import { formatDate, formatDateTime, truncateText } from '@/utils/helpers';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Loader, Pencil } from 'lucide-react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,8 +17,12 @@ import { useAuth } from '@/hooks/useAuth';
 export default function ReportDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const reportId = params.id as string;
   const { user } = useAuth();
+
+  // Determine where the user came from via ?from= query param or browser history
+  const fromParam = searchParams.get('from');
 
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +56,26 @@ export default function ReportDetailPage() {
     }
   }, [reportId, user]);
 
+  // Smart back navigation: use ?from= param, or router.back() for history-based nav
+  const handleBack = () => {
+    if (fromParam) {
+      router.push(fromParam);
+    } else {
+      router.back();
+    }
+  };
+
+  // Determine a fallback label based on fromParam
+  const getBackLabel = () => {
+    if (!fromParam) return 'Back';
+    if (fromParam.includes('/profile')) return 'Back to Profile';
+    if (fromParam.includes('/admin/reports')) return 'Back to Reports';
+    if (fromParam.includes('/marketer/reports')) return 'Back to Reports';
+    if (fromParam.includes('/admin')) return 'Back to Dashboard';
+    if (fromParam.includes('/marketer')) return 'Back to Dashboard';
+    return 'Back';
+  };
+
   if (loading) {
     return (
       <div className="p-8">
@@ -65,13 +89,13 @@ export default function ReportDetailPage() {
   if (error || !report) {
     return (
       <div className="p-8">
-        <Link
-          href={user?.role === 'admin' ? '/admin/reports' : '/marketer/reports'}
-          className="flex items-center gap-2 text-[#6f4e37] hover:text-[#3f2d1f] mb-6"
+        <button
+          onClick={handleBack}
+          className="flex items-center gap-2 text-[#6f4e37] hover:text-[#3f2d1f] mb-6 font-medium transition"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Reports
-        </Link>
+          {getBackLabel()}
+        </button>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-red-700">{error || 'Report not found'}</p>
         </div>
@@ -79,16 +103,19 @@ export default function ReportDetailPage() {
     );
   }
 
+  // Compute display ID: prefer serialId stored in report, fallback to truncated Firestore ID
+  const displayId = (report as Report & { serialId?: string }).serialId || truncateText(report.id, 10);
+
   return (
     <div className="p-8">
       {/* Back Button */}
-      <Link
-        href={user?.role === 'admin' ? '/admin/reports' : '/marketer/reports'}
-        className="flex items-center gap-2 text-[#6f4e37] hover:text-[#3f2d1f] mb-6"
+      <button
+        onClick={handleBack}
+        className="flex items-center gap-2 text-[#6f4e37] hover:text-[#3f2d1f] mb-6 font-medium transition"
       >
         <ArrowLeft className="w-4 h-4" />
-        Back to Reports
-      </Link>
+        {getBackLabel()}
+      </button>
 
       {/* Report Container */}
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
@@ -221,8 +248,8 @@ export default function ReportDetailPage() {
             </div>
             <div>
               <p className="text-xs text-gray-600">Report ID</p>
-              <p className="text-sm font-medium text-gray-900">
-                {truncateText(report.id, 10)}
+              <p className="text-sm font-medium text-gray-900 font-mono">
+                {displayId}
               </p>
             </div>
           </div>

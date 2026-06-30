@@ -11,7 +11,19 @@ import { getMarketerStats, getMarketerReports } from '@/lib/firestore';
 import { useAuth } from '@/hooks/useAuth';
 import { MarketerStats, Report } from '@/types';
 import { FileText, Calendar, TrendingUp, Clock } from 'lucide-react';
-import Link from 'next/link';
+
+
+// Maps activity names to profile categories for the pie chart
+function getProfileCategory(activity: string): string {
+  const lower = activity.toLowerCase();
+  if (lower.includes('hospital')) return 'Hospital Profiles';
+  if (lower.includes('institute') || lower.includes('institution')) return 'Institution Profiles';
+  if (lower.includes('college')) return 'College Profiles';
+  if (lower.includes('school')) return 'School Profiles';
+  if (lower.includes('campaign')) return 'Campaign Activities';
+  if (lower.includes('conference')) return 'Conference Activities';
+  return 'Other Activities';
+}
 
 export default function MarketerDashboard() {
   const { user } = useAuth();
@@ -51,6 +63,18 @@ export default function MarketerDashboard() {
     const counts: Record<string, number> = {};
     reports.forEach((report) => {
       counts[report.activity] = (counts[report.activity] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [reports]);
+
+  // Profile type distribution for the pie chart (Item 12)
+  const profileTypeDistribution = useMemo(() => {
+    const counts: Record<string, number> = {};
+    reports.forEach((report) => {
+      const category = getProfileCategory(report.activity || '');
+      counts[category] = (counts[category] || 0) + 1;
     });
     return Object.entries(counts)
       .map(([name, value]) => ({ name, value }))
@@ -103,7 +127,7 @@ export default function MarketerDashboard() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-[#3f2d1f]">Dashboard</h1>
         <p className="text-[#5f4a3b] mt-2">
-          Welcome back, {user?.name}. Here's your report overview.
+          Welcome back, {user?.name}. Here&apos;s your report overview.
         </p>
       </div>
 
@@ -150,24 +174,7 @@ export default function MarketerDashboard() {
         />
       )}
 
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Link
-          href="/marketer/reports"
-          className="bg-white border border-[#d6b88c] rounded-3xl p-6 hover:shadow-lg transition"
-        >
-          <FileText className="w-8 h-8 text-[#6f4e37] mb-3" />
-          <h3 className="font-semibold text-[#3f2d1f]">Manage My Reports</h3>
-          <p className="text-sm text-[#5f4a3b]">Review your submissions and edit existing reports.</p>
-        </Link>
-        <Link
-          href="/reports/create"
-          className="bg-white border border-[#d6b88c] rounded-3xl p-6 hover:shadow-lg transition"
-        >
-          <Clock className="w-8 h-8 text-[#a67b5b] mb-3" />
-          <h3 className="font-semibold text-[#3f2d1f]">Submit New Report</h3>
-          <p className="text-sm text-[#5f4a3b]">Capture your latest activity and share progress.</p>
-        </Link>
-      </div>
+
     </div>
   );
 }

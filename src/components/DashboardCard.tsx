@@ -25,7 +25,7 @@ export const DashboardCard: React.FC<DashboardCardProps> = ({
   description,
 }) => {
   return (
-    <div className={`${bgColor} rounded-2xl p-6 shadow-sm border border-slate-200 transition-all hover:shadow-md h-full flex flex-col justify-center`}>
+    <div className={`${bgColor} rounded-3xl p-6 shadow-sm border border-slate-200 transition-all duration-300 hover:shadow-lg hover:-translate-y-1 h-full flex flex-col justify-center`}>
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1 min-w-0">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest mb-1 truncate">{title}</p>

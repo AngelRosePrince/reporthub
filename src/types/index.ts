@@ -47,6 +47,7 @@ export interface User {
  */
 export interface Report {
   id: string;
+  serialId?: string;
   marketerId: string;
   marketerName: string;
   activity: string;

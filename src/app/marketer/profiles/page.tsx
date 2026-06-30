@@ -812,12 +812,19 @@ export default function ProfilesPage() {
                     ) : (
                       <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                         {drawerReports.map((r) => (
-                          <div key={r.id} className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 text-sm">
+                          <div
+                            key={r.id}
+                            onClick={() => router.push(`/reports/${r.id}?from=/marketer/profiles`)}
+                            className="flex items-center justify-between bg-slate-50 rounded-xl px-4 py-3 text-sm cursor-pointer hover:bg-slate-100 transition group border border-transparent hover:border-slate-200"
+                          >
                             <div>
-                              <p className="font-medium text-slate-800 truncate max-w-[220px]">{r.activity}</p>
+                              <p className="font-medium text-slate-800 truncate max-w-[220px] group-hover:text-amber-700 transition-colors">{r.activity}</p>
                               <p className="text-xs text-slate-400 mt-0.5">{formatDate(r.reportDate)} · {r.marketerName}</p>
                             </div>
-                            <ChevronRight className="w-4 h-4 text-slate-300 flex-shrink-0" />
+                            <div className="flex items-center gap-1 text-slate-400 group-hover:text-amber-700 transition-colors">
+                              <span className="text-xs font-semibold opacity-0 group-hover:opacity-100 transition-opacity">View Report</span>
+                              <ChevronRight className="w-4 h-4 flex-shrink-0" />
+                            </div>
                           </div>
                         ))}
                       </div>

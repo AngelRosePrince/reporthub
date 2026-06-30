@@ -193,13 +193,20 @@ export const updateReportStatus = async (
 
 /**
  * Create a new report
+ * Assigns a sequential serialId (R01, R02, R03...) for display purposes.
  * @param report - Report object
  */
 export const createReport = async (report: Report) => {
   try {
+    // Count existing reports to determine the next serial number
+    const countSnap = await getDocs(query(collection(db, 'reports')));
+    const nextNum = countSnap.size + 1;
+    const serialId = `R${String(nextNum).padStart(2, '0')}`;
+
     const reportRef = collection(db, 'reports');
-const docRef = await addDoc(reportRef, {
+    const docRef = await addDoc(reportRef, {
       ...report,
+      serialId,
       reportDate: Timestamp.fromDate(
         report.reportDate instanceof Timestamp
           ? report.reportDate.toDate()
@@ -256,6 +263,7 @@ export const getReportById = async (reportId: string): Promise<Report | null> =>
       const data = reportSnap.data();
       return {
         id: reportSnap.id,
+        serialId: data.serialId,
         marketerId: data.marketerId,
         marketerName: data.marketerName,
         activity: data.activity,
@@ -293,10 +301,11 @@ export const getMarketerReports = async (marketerId: string): Promise<Report[]> 
       const data = doc.data();
       reports.push({
         id: doc.id,
+        serialId: data.serialId,
         marketerId: data.marketerId,
         marketerName: data.marketerName,
-          activity: data.activity,
-          activityData: data.activityData || {},
+        activity: data.activity,
+        activityData: data.activityData || {},
         reportDate: data.reportDate?.toDate() || new Date(),
         status: data.status || 'submitted',
         reviewComment: data.reviewComment || undefined,
@@ -350,6 +359,7 @@ export const getAllReports = async (filter?: ReportFilter): Promise<Report[]> =>
       const data = doc.data();
       reports.push({
         id: doc.id,
+        serialId: data.serialId,
         marketerId: data.marketerId,
         marketerName: data.marketerName,
         activity: data.activity,
@@ -645,6 +655,7 @@ export const getReportsByProfileId = async (profileId: string): Promise<Report[]
       if (data.activityData?.profileId === profileId) {
         reports.push({
           id: docSnap.id,
+          serialId: data.serialId,
           marketerId: data.marketerId,
           marketerName: data.marketerName,
           activity: data.activity,

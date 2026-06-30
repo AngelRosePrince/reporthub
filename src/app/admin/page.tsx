@@ -5,7 +5,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DashboardCard, AdminAnalyticsCharts } from '@/components';
 import {
   getAdminStats,
@@ -15,7 +15,7 @@ import {
   getInstitutionProfiles,
 } from '@/lib/firestore';
 import { AdminStats, Report, User, HospitalProfile, InstitutionProfile } from '@/types';
-import { Users, FileText, TrendingUp, Calendar, Building, HeartPulse } from 'lucide-react';
+import { Users, FileText, TrendingUp, Calendar } from 'lucide-react';
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -69,65 +69,51 @@ export default function AdminDashboard() {
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="p-8 bg-[#f5f0e6] min-h-screen">
+    <div className="p-8 bg-slate-50 min-h-screen">
       {/* Header */}
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-[#3f2d1f]">Admin Dashboard</h1>
-        <p className="text-[#5f4a3b] mt-2">
+        <h1 className="text-3xl font-bold text-slate-900">Admin Dashboard</h1>
+        <p className="text-slate-600 mt-2">
           Organisation-wide reporting analytics and insights.
         </p>
       </div>
 
       {/* ── Summary Cards ─────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <DashboardCard
           title="Total Marketers"
           value={stats?.totalMarketers || 0}
-          icon={<Users className="w-6 h-6 text-[#6f4e37]" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-[#6f4e37]"
+          icon={<Users className="w-6 h-6 text-indigo-600" />}
+          bgColor="bg-white"
+          textColor="text-indigo-600"
         />
         <DashboardCard
           title="Active Marketers"
           value={stats?.activeMarketers || 0}
-          icon={<TrendingUp className="w-6 h-6 text-[#a67b5b]" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-[#a67b5b]"
+          icon={<TrendingUp className="w-6 h-6 text-emerald-600" />}
+          bgColor="bg-white"
+          textColor="text-emerald-600"
         />
         <DashboardCard
           title="Total Reports"
           value={stats?.totalReports || 0}
-          icon={<FileText className="w-6 h-6 text-[#8b6244]" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-[#8b6244]"
+          icon={<FileText className="w-6 h-6 text-violet-600" />}
+          bgColor="bg-white"
+          textColor="text-violet-600"
         />
         <DashboardCard
           title="Reports This Month"
           value={stats?.reportsSubmittedThisMonth || 0}
-          icon={<Calendar className="w-6 h-6 text-[#c8b6a6]" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-[#6f4e37]"
-        />
-        <DashboardCard
-          title="Hospitals"
-          value={hospitals.length}
-          icon={<HeartPulse className="w-6 h-6 text-rose-600" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-rose-600"
-        />
-        <DashboardCard
-          title="Institutions"
-          value={institutions.length}
-          icon={<Building className="w-6 h-6 text-blue-600" />}
-          bgColor="bg-[#f5f0e6]"
-          textColor="text-blue-600"
+          icon={<Calendar className="w-6 h-6 text-cyan-600" />}
+          bgColor="bg-white"
+          textColor="text-cyan-600"
         />
       </div>
 
       {/* ── Analytics Charts ───────────────────────────────────────────── */}
       {loading ? (
         <div className="flex justify-center py-24">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#6f4e37]" />
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600" />
         </div>
       ) : (
         <AdminAnalyticsCharts

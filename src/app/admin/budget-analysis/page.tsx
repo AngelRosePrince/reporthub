@@ -5,7 +5,7 @@
 
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { getAllReports, getAllMarketers } from '@/lib/firestore';
 import { Report, User } from '@/types';
 import { formatDate, formatDateString } from '@/utils/helpers';
@@ -13,13 +13,13 @@ import { DashboardCard, DataTable } from '@/components';
 import {
   DollarSign,
   TrendingUp,
-  TrendingDown,
   Search,
   Download,
   Activity,
-  Users,
   RotateCcw,
-  Filter,
+  SlidersHorizontal,
+  ChevronDown,
+  Users,
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -27,13 +27,54 @@ import {
 } from 'recharts';
 import * as XLSX from 'xlsx';
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+// ─── Color Palettes ──────────────────────────────────────────────────────────
 
-/**
- * Safely parse visitCost from a report's activityData.
- * The ReportForm stores the value under the key "visitCost" inside activityData.
- * Returns 0 for null / undefined / empty / NaN values.
- */
+/** Blue, Green, Purple, Orange, Cyan, Indigo for Activity bar chart */
+const BAR_COLORS_DISTINCT = ['#3B82F6', '#10B981', '#8B5CF6', '#F97316', '#06B6D4', '#6366F1'];
+
+/** Pie chart palette — distinct from bar charts */
+const PIE_COLORS = ['#0D9488', '#F43F5E', '#F59E0B', '#8B5CF6', '#14B8A6', '#EC4899', '#6366F1'];
+
+// ─── Professional Tooltip ────────────────────────────────────────────────────
+const TOOLTIP_STYLE: React.CSSProperties = {
+  background: '#ffffff',
+  border: '1px solid #e2e8f0',
+  borderRadius: '12px',
+  boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
+  padding: '0',
+  fontSize: '13px',
+};
+
+const CustomBarTooltip = ({ active, payload, totalBudget }: any) => {
+  if (!active || !payload || payload.length === 0) return null;
+  const data = payload[0].payload;
+  const pct = totalBudget > 0 ? ((data.budget / totalBudget) * 100).toFixed(1) : '0';
+  
+  return (
+    <div style={TOOLTIP_STYLE}>
+      <div className="px-4 py-2 border-b border-slate-100">
+        <p className="font-semibold text-slate-800 text-sm">{data.name}</p>
+      </div>
+      <div className="px-4 py-3 space-y-1.5">
+        <div className="flex items-center justify-between gap-6">
+          <span className="text-slate-600">Reports Count</span>
+          <span className="font-bold text-slate-900">{data.count}</span>
+        </div>
+        <div className="flex items-center justify-between gap-6">
+          <span className="text-slate-600">Budget Amount</span>
+          <span className="font-bold text-slate-900">{formatRupee(data.budget)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-6">
+          <span className="text-slate-600">Contribution</span>
+          <span className="font-bold text-slate-900">{pct}%</span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
 function getVisitCost(report: Report): number {
   const raw = report.activityData?.['visitCost'];
   if (raw === undefined || raw === null || raw === '') return 0;
@@ -41,12 +82,99 @@ function getVisitCost(report: Report): number {
   return isNaN(parsed) ? 0 : parsed;
 }
 
-/** Format a number as Indian Rupee string */
 function formatRupee(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
-// ─── Component ──────────────────────────────────────────────────────────────
+// ─── Dual Range Slider ────────────────────────────────────────────────────────
+
+interface DualRangeSliderProps {
+  min: number;
+  max: number;
+  minValue: number;
+  maxValue: number;
+  onMinChange: (v: number) => void;
+  onMaxChange: (v: number) => void;
+}
+
+const DualRangeSlider: React.FC<DualRangeSliderProps> = ({
+  min,
+  max,
+  minValue,
+  maxValue,
+  onMinChange,
+  onMaxChange,
+}) => {
+  const pct = (v: number) => ((v - min) / (max - min)) * 100;
+
+  const handleMin = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = Math.min(Number(e.target.value), maxValue - 1000);
+    onMinChange(v);
+  };
+
+  const handleMax = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = Math.max(Number(e.target.value), minValue + 1000);
+    onMaxChange(v);
+  };
+
+  return (
+    <div className="w-full flex flex-col gap-3">
+      {/* Track & Slider Handles */}
+      <div className="relative w-full h-6 flex items-center">
+        {/* Track Background */}
+        <div className="absolute left-0 right-0 h-2 bg-slate-300 rounded-full" />
+        
+        {/* Active Range Fill */}
+        <div
+          className="absolute h-2 bg-[#C86408] rounded-full"
+          style={{
+            left: `${pct(minValue)}%`,
+            right: `${100 - pct(maxValue)}%`,
+          }}
+        />
+
+        {/* Range Inputs */}
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={1000}
+          value={minValue}
+          onChange={handleMin}
+          className="absolute w-full h-6 appearance-none bg-transparent cursor-pointer range-thumb-amber pointer-events-none"
+          style={{ zIndex: minValue > max - 1000 ? 5 : 3, outline: 'none' }}
+        />
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={1000}
+          value={maxValue}
+          onChange={handleMax}
+          className="absolute w-full h-6 appearance-none bg-transparent cursor-pointer range-thumb-amber pointer-events-none"
+          style={{ zIndex: 4, outline: 'none' }}
+        />
+      </div>
+
+      {/* Minimum and Maximum value labels */}
+      <div className="flex justify-between text-sm font-semibold text-slate-500 select-none px-1">
+        <span>{formatRupee(min)}</span>
+        <span>{formatRupee(max)}</span>
+      </div>
+
+      {/* Selected Budget badge */}
+      <div className="flex justify-center mt-2">
+        <span className="inline-flex items-center gap-2 px-6 py-2 bg-[#fef3c7] border border-[#f59e0b] rounded-full text-[15px] font-bold text-[#d97706] shadow-sm select-none">
+          {formatRupee(minValue)}
+          <span>—</span>
+          {formatRupee(maxValue)}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function BudgetAnalysisPage() {
   const [reports, setReports] = useState<Report[]>([]);
@@ -54,21 +182,31 @@ export default function BudgetAnalysisPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filter state
+  // ── Filter state ────────────────────────────────────────────────────────
   const [keyword, setKeyword] = useState('');
   const [marketerFilter, setMarketerFilter] = useState('');
   const [activityType, setActivityType] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [minBudget, setMinBudget] = useState('');
-  const [maxBudget, setMaxBudget] = useState('');
 
-  const COLORS = [
-    '#8b6244', '#a67b5b', '#c8b6a6', '#6f4e37',
-    '#e2d4c8', '#d6b88c', '#3f2d1f', '#f5f0e6',
-  ];
+  // Range slider state — ₹0 to ₹50,000
+  const RANGE_MIN = 0;
+  const RANGE_MAX = 50000;
+  const [minCost, setMinCost] = useState(RANGE_MIN);
+  const [maxCost, setMaxCost] = useState(RANGE_MAX);
+  const [sliderActive, setSliderActive] = useState(false);
 
-  // ── Data fetching ──────────────────────────────────────────────────────────
+  const [appliedFilters, setAppliedFilters] = useState({
+    marketer: '',
+    activity: '',
+    dateFrom: '',
+    dateTo: '',
+    minCost: RANGE_MIN,
+    maxCost: RANGE_MAX,
+    sliderActive: false,
+  });
+
+  // ── Data fetching ────────────────────────────────────────────────────────
 
   useEffect(() => {
     loadData();
@@ -91,50 +229,39 @@ export default function BudgetAnalysisPage() {
     }
   };
 
-  // ── Derived / memoised state ───────────────────────────────────────────────
+  // ── Derived state ────────────────────────────────────────────────────────
 
   const uniqueActivityTypes = useMemo(() => {
     return [...new Set(reports.map((r) => r.activity).filter(Boolean))].sort();
   }, [reports]);
 
-  /**
-   * filteredReports reacts immediately to ALL filter state changes.
-   * No manual "Apply" button is needed for the filter to take effect —
-   * the Apply button simply triggers the same memo by committing the draft state.
-   */
   const filteredReports = useMemo(() => {
     const lowerKeyword = keyword.trim().toLowerCase();
-    const start = dateFrom ? new Date(dateFrom) : null;
-    const end = dateTo ? new Date(dateTo) : null;
+    const start = appliedFilters.dateFrom ? new Date(appliedFilters.dateFrom) : null;
+    const end = appliedFilters.dateTo ? new Date(appliedFilters.dateTo) : null;
     if (end) end.setHours(23, 59, 59, 999);
 
-    const minB = minBudget !== '' ? parseFloat(minBudget) : null;
-    const maxB = maxBudget !== '' ? parseFloat(maxBudget) : null;
-
     return reports.filter((report) => {
-      // Activity type filter
-      if (activityType && report.activity !== activityType) return false;
+      if (appliedFilters.activity && report.activity !== appliedFilters.activity) return false;
+      if (appliedFilters.marketer && report.marketerName !== appliedFilters.marketer) return false;
 
-      // Marketer filter
-      if (marketerFilter && report.marketerName !== marketerFilter) return false;
-
-      // Date range filter
       if (start || end) {
         const reportDate = new Date(report.reportDate);
         if (start && reportDate < start) return false;
         if (end && reportDate > end) return false;
       }
 
-      // Budget range filter
-      const cost = getVisitCost(report);
-      if (minB !== null && cost < minB) return false;
-      if (maxB !== null && cost > maxB) return false;
+      // Range slider filter (only when the slider has been moved from defaults)
+      if (appliedFilters.sliderActive) {
+        const cost = getVisitCost(report);
+        if (cost < appliedFilters.minCost || cost > appliedFilters.maxCost) return false;
+      }
 
-      // Keyword search
       if (lowerKeyword) {
         const reportDate = new Date(report.reportDate);
         const searchable = [
           report.id,
+          report.serialId,
           report.marketerName,
           report.activity,
           formatDate(reportDate),
@@ -145,9 +272,21 @@ export default function BudgetAnalysisPage() {
 
       return true;
     });
-  }, [reports, activityType, marketerFilter, dateFrom, dateTo, minBudget, maxBudget, keyword]);
+  }, [reports, appliedFilters, keyword]);
 
-  // ── Reset filters ──────────────────────────────────────────────────────────
+  // ── Reset filters ────────────────────────────────────────────────────────
+
+  const applyFilters = () => {
+    setAppliedFilters({
+      marketer: marketerFilter,
+      activity: activityType,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      minCost: minCost,
+      maxCost: maxCost,
+      sliderActive: sliderActive,
+    });
+  };
 
   const resetFilters = () => {
     setKeyword('');
@@ -155,31 +294,47 @@ export default function BudgetAnalysisPage() {
     setActivityType('');
     setDateFrom('');
     setDateTo('');
-    setMinBudget('');
-    setMaxBudget('');
+    setMinCost(RANGE_MIN);
+    setMaxCost(RANGE_MAX);
+    setSliderActive(false);
+    setAppliedFilters({
+      marketer: '',
+      activity: '',
+      dateFrom: '',
+      dateTo: '',
+      minCost: RANGE_MIN,
+      maxCost: RANGE_MAX,
+      sliderActive: false,
+    });
   };
 
-  // ── Analytics ──────────────────────────────────────────────────────────────
+  // When slider changes, mark it as active
+  const handleMinChange = (v: number) => {
+    setMinCost(v);
+    setSliderActive(true);
+  };
+  const handleMaxChange = (v: number) => {
+    setMaxCost(v);
+    setSliderActive(true);
+  };
+
+  // ── Analytics ─────────────────────────────────────────────────────────────
 
   const stats = useMemo(() => {
     const costs = filteredReports.map(getVisitCost).filter((c) => c > 0);
     const total = costs.reduce((acc, val) => acc + val, 0);
     const avg = costs.length > 0 ? total / costs.length : 0;
     const max = costs.length > 0 ? Math.max(...costs) : 0;
-    const min = costs.length > 0 ? Math.min(...costs) : 0;
-    const uniqueMarketersCount = new Set(filteredReports.map((r) => r.marketerName)).size;
 
     return {
       total,
       avg,
       max,
-      min,
       activities: filteredReports.length,
-      marketers: uniqueMarketersCount,
+      marketers: new Set(filteredReports.map((r) => r.marketerName)).size,
     };
   }, [filteredReports]);
 
-  /** Budget by marketer — SUM(visitCost) GROUP BY marketerName */
   const budgetByMarketer = useMemo(() => {
     const map: Record<string, number> = {};
     filteredReports.forEach((r) => {
@@ -192,20 +347,20 @@ export default function BudgetAnalysisPage() {
       .sort((a, b) => b.budget - a.budget);
   }, [filteredReports]);
 
-  /** Budget by activity type — SUM(visitCost) GROUP BY activity */
   const budgetByActivity = useMemo(() => {
-    const map: Record<string, number> = {};
+    const map: Record<string, { budget: number; count: number }> = {};
     filteredReports.forEach((r) => {
       if (r.activity) {
-        map[r.activity] = (map[r.activity] || 0) + getVisitCost(r);
+        if (!map[r.activity]) map[r.activity] = { budget: 0, count: 0 };
+        map[r.activity].budget += getVisitCost(r);
+        map[r.activity].count += 1;
       }
     });
     return Object.entries(map)
-      .map(([name, budget]) => ({ name, budget }))
+      .map(([name, data]) => ({ name, budget: data.budget, count: data.count }))
       .sort((a, b) => b.budget - a.budget);
   }, [filteredReports]);
 
-  /** Monthly budget trend — SUM(visitCost) GROUP BY month */
   const monthlyBudgetTrend = useMemo(() => {
     const map: Record<string, number> = {};
     filteredReports.forEach((r) => {
@@ -213,22 +368,16 @@ export default function BudgetAnalysisPage() {
       const label = date.toLocaleString('default', { month: 'short', year: 'numeric' });
       map[label] = (map[label] || 0) + getVisitCost(r);
     });
-    // Sort chronologically
-    const sorted = Object.entries(map)
+    return Object.entries(map)
       .map(([name, budget]) => ({ name, budget }))
-      .sort((a, b) => {
-        const dateA = new Date(a.name);
-        const dateB = new Date(b.name);
-        return dateA.getTime() - dateB.getTime();
-      });
-    return sorted;
+      .sort((a, b) => new Date(a.name).getTime() - new Date(b.name).getTime());
   }, [filteredReports]);
 
-  // ── Export ─────────────────────────────────────────────────────────────────
+  // ── Export ────────────────────────────────────────────────────────────────
 
   const handleExportExcel = () => {
     const dataToExport = filteredReports.map((report) => ({
-      'Report ID': report.id,
+      'Report ID': report.serialId || report.id.slice(0, 8),
       'Marketer': report.marketerName,
       'Activity': report.activity,
       'Visit Cost (₹)': getVisitCost(report),
@@ -254,6 +403,15 @@ export default function BudgetAnalysisPage() {
     );
   }
 
+  const hasActiveFilters = !!(
+    appliedFilters.marketer || 
+    appliedFilters.activity || 
+    appliedFilters.dateFrom || 
+    appliedFilters.dateTo || 
+    appliedFilters.sliderActive || 
+    keyword
+  );
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -276,157 +434,162 @@ export default function BudgetAnalysisPage() {
       </div>
 
       {/* ── Filter Bar ─────────────────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
-        {/* Row 1: Marketer | Activity Type | Date From | Date To */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="bg-white rounded-[24px] shadow-sm border border-slate-200 p-[40px] mb-8 flex flex-col gap-[36px]">
+        {/* Row 1 */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-[32px]">
           {/* Marketer */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Marketer</label>
-            <select
-              value={marketerFilter}
-              onChange={(e) => setMarketerFilter(e.target.value)}
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
-            >
-              <option value="">All Marketers</option>
-              {marketers.map((m) => (
-                <option key={m.uid} value={m.name}>{m.name}</option>
-              ))}
-            </select>
+          <div className="relative flex flex-col justify-end">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Marketer</label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-[18px] flex items-center text-slate-400 pointer-events-none">
+                <Users className="w-5 h-5" />
+              </span>
+              <select
+                value={marketerFilter}
+                onChange={(e) => setMarketerFilter(e.target.value)}
+                className="w-full h-[56px] pl-[46px] pr-[18px] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C86408] text-[15px] bg-white appearance-none cursor-pointer text-slate-800 placeholder-slate-400"
+              >
+                <option value="">All Marketers</option>
+                {marketers.map((m) => (
+                  <option key={m.uid} value={m.name}>{m.name}</option>
+                ))}
+              </select>
+              <span className="absolute inset-y-0 right-[18px] flex items-center text-slate-400 pointer-events-none">
+                <ChevronDown className="w-5 h-5" />
+              </span>
+            </div>
           </div>
 
           {/* Activity Type */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Activity Type</label>
-            <select
-              value={activityType}
-              onChange={(e) => setActivityType(e.target.value)}
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
-            >
-              <option value="">All Activities</option>
-              {uniqueActivityTypes.map((activity, index) => (
-                <option key={index} value={activity}>{activity}</option>
-              ))}
-            </select>
+          <div className="relative flex flex-col justify-end">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Activity Type</label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-[18px] flex items-center text-slate-400 pointer-events-none">
+                <SlidersHorizontal className="w-5 h-5" />
+              </span>
+              <select
+                value={activityType}
+                onChange={(e) => setActivityType(e.target.value)}
+                className="w-full h-[56px] pl-[46px] pr-[18px] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C86408] text-[15px] bg-white appearance-none cursor-pointer text-slate-800 placeholder-slate-400"
+              >
+                <option value="">All Activity Types</option>
+                {uniqueActivityTypes.map((activity, index) => (
+                  <option key={index} value={activity}>{activity}</option>
+                ))}
+              </select>
+              <span className="absolute inset-y-0 right-[18px] flex items-center text-slate-400 pointer-events-none">
+                <ChevronDown className="w-5 h-5" />
+              </span>
+            </div>
           </div>
 
           {/* Date From */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Date From</label>
+          <div className="relative flex flex-col justify-end">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Date From</label>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
+              className="w-full h-[56px] px-[18px] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C86408] text-[15px] bg-white text-slate-800"
             />
           </div>
 
           {/* Date To */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Date To</label>
+          <div className="relative flex flex-col justify-end">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Date To</label>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
+              className="w-full h-[56px] px-[18px] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C86408] text-[15px] bg-white text-slate-800"
             />
           </div>
         </div>
 
-        {/* Row 2: Min Budget | Max Budget | Search | Apply | Reset */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_2fr_auto_auto] gap-4 items-end">
-          {/* Min Budget */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Min Visit Cost (₹)</label>
-            <input
-              type="number"
-              value={minBudget}
-              onChange={(e) => setMinBudget(e.target.value)}
-              placeholder="0"
-              min="0"
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
-            />
-          </div>
-
-          {/* Max Budget */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Max Visit Cost (₹)</label>
-            <input
-              type="number"
-              value={maxBudget}
-              onChange={(e) => setMaxBudget(e.target.value)}
-              placeholder="Any"
-              min="0"
-              className="w-full h-11 px-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
-            />
-          </div>
-
-          {/* Search */}
-          <div>
-            <label className="block text-sm font-medium text-slate-800 mb-2">Search</label>
+        {/* Row 2 */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-[32px]">
+          {/* Live Search */}
+          <div className="md:col-span-1 relative flex flex-col">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Search</label>
             <div className="relative">
-              <span className="absolute inset-y-0 left-3 flex items-center text-slate-400">
-                <Search className="w-4 h-4" />
+              <span className="absolute inset-y-0 left-[18px] flex items-center text-slate-400 pointer-events-none">
+                <Search className="w-5 h-5" />
               </span>
               <input
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Search reports..."
-                className="w-full h-11 pl-9 pr-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-200 text-sm"
+                className="w-full h-[56px] pl-[46px] pr-[18px] border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#C86408] text-[15px] bg-white transition text-slate-800 placeholder-slate-400"
               />
             </div>
           </div>
 
-          {/* Reset */}
-          <button
-            onClick={resetFilters}
-            className="h-11 px-5 flex items-center gap-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition font-medium text-sm whitespace-nowrap"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Reset
-          </button>
+          {/* Budget Range Slider */}
+          <div className="md:col-span-2 relative flex flex-col">
+            <label className="block text-sm font-semibold text-[#1e293b] mb-[14px]">Budget Range</label>
+            <div className="bg-slate-100 border border-slate-200 rounded-xl px-[24px] py-[20px] h-[140px] flex flex-col justify-center">
+              <DualRangeSlider
+                min={RANGE_MIN}
+                max={RANGE_MAX}
+                minValue={minCost}
+                maxValue={maxCost}
+                onMinChange={handleMinChange}
+                onMaxChange={handleMaxChange}
+              />
+            </div>
+          </div>
 
-          {/* Reload */}
-          <button
-            onClick={loadData}
-            className="h-11 px-5 flex items-center gap-2 bg-amber-700 text-white font-semibold rounded-lg hover:bg-amber-800 transition text-sm whitespace-nowrap"
-          >
-            <Filter className="w-4 h-4" />
-            Refresh
-          </button>
+          {/* Buttons */}
+          <div className="md:col-span-1 flex flex-col justify-end gap-[20px] h-full">
+            <button
+              onClick={applyFilters}
+              className="w-full h-[60px] flex items-center justify-center gap-2 bg-gradient-to-r from-[#e67300] to-[#C86408] hover:from-[#d66b00] hover:to-[#b35907] text-white font-bold rounded-xl transition text-[16px] whitespace-nowrap shadow-sm"
+            >
+              <SlidersHorizontal className="w-5 h-5 text-white" />
+              Apply Filters
+            </button>
+            <button
+              onClick={resetFilters}
+              className="w-full h-[60px] flex items-center justify-center gap-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold rounded-xl transition text-[16px] whitespace-nowrap"
+            >
+              <RotateCcw className="w-5 h-5 text-slate-800" />
+              Reset
+            </button>
+          </div>
         </div>
 
         {/* Active filter indicator */}
-        {(marketerFilter || activityType || dateFrom || dateTo || minBudget || maxBudget || keyword) && (
-          <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-2 items-center">
+        {hasActiveFilters && (
+          <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap gap-2 items-center">
             <span className="text-xs text-slate-500 font-medium">Active filters:</span>
-            {marketerFilter && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
-                Marketer: {marketerFilter}
+            {appliedFilters.marketer && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
+                Marketer: {appliedFilters.marketer}
               </span>
             )}
-            {activityType && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
-                Activity: {activityType}
+            {appliedFilters.activity && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
+                Activity: {appliedFilters.activity}
               </span>
             )}
-            {dateFrom && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
-                From: {formatDateString(dateFrom)}
+            {appliedFilters.dateFrom && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
+                From: {formatDateString(appliedFilters.dateFrom)}
               </span>
             )}
-            {dateTo && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
-                To: {formatDateString(dateTo)}
+            {appliedFilters.dateTo && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
+                To: {formatDateString(appliedFilters.dateTo)}
               </span>
             )}
-            {(minBudget || maxBudget) && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
-                Cost: ₹{minBudget || '0'} – ₹{maxBudget || '∞'}
+            {appliedFilters.sliderActive && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
+                Cost: {formatRupee(appliedFilters.minCost)} – {formatRupee(appliedFilters.maxCost)}
               </span>
             )}
             {keyword && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 text-xs rounded-full font-medium">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-50 text-blue-700 text-xs rounded-full font-medium border border-blue-100">
                 Search: &quot;{keyword}&quot;
               </span>
             )}
@@ -445,7 +608,7 @@ export default function BudgetAnalysisPage() {
       ) : (
         <>
           {/* ── Summary Cards ──────────────────────────────────────────────── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
             <DashboardCard
               title="Total Budget"
               value={formatRupee(stats.total)}
@@ -490,7 +653,7 @@ export default function BudgetAnalysisPage() {
           {/* ── Charts ─────────────────────────────────────────────────────── */}
           {filteredReports.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-              {/* Budget by Activity Type (horizontal bar) */}
+              {/* Budget by Activity Type — Blue horizontal bar */}
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h2 className="text-lg font-bold text-slate-800 mb-6">Budget by Activity Type</h2>
                 <div className="h-72">
@@ -500,26 +663,25 @@ export default function BudgetAnalysisPage() {
                       layout="vertical"
                       margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
                       <XAxis
                         type="number"
                         tickFormatter={(val) => `₹${val.toLocaleString('en-IN')}`}
                         tick={{ fontSize: 11 }}
                       />
                       <YAxis dataKey="name" type="category" width={130} tick={{ fontSize: 11 }} />
-                      <Tooltip
-                        formatter={(value: number) => [
-                          `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
-                          'Visit Cost',
-                        ]}
-                      />
-                      <Bar dataKey="budget" fill="#a67b5b" radius={[0, 4, 4, 0]} />
+                      <Tooltip content={<CustomBarTooltip totalBudget={stats.total} />} cursor={{ fill: '#f8fafc' }} />
+                      <Bar dataKey="budget" radius={[0, 6, 6, 0]}>
+                        {budgetByActivity.slice(0, 6).map((_, i) => (
+                          <Cell key={i} fill={BAR_COLORS_DISTINCT[i % BAR_COLORS_DISTINCT.length]} />
+                        ))}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
 
-              {/* Budget by Marketer (donut) */}
+              {/* Budget by Marketer — Pie with distinct palette */}
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
                 <h2 className="text-lg font-bold text-slate-800 mb-6">Budget by Marketer</h2>
                 <div className="h-72">
@@ -531,18 +693,26 @@ export default function BudgetAnalysisPage() {
                         cy="50%"
                         innerRadius={60}
                         outerRadius={100}
-                        paddingAngle={2}
+                        paddingAngle={3}
                         dataKey="budget"
                         nameKey="name"
+                        stroke="transparent"
                       >
                         {budgetByMarketer.map((_, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          <Cell key={`cell-${index}`} fill={PIE_COLORS[index % PIE_COLORS.length]} />
                         ))}
                       </Pie>
                       <Tooltip
-                        formatter={(value: number) => [
+                        contentStyle={{
+                          background: '#fff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
+                          fontSize: '13px',
+                        }}
+                        formatter={(value: number, name: string) => [
                           `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
-                          'Visit Cost',
+                          name,
                         ]}
                       />
                       <Legend />
@@ -551,19 +721,26 @@ export default function BudgetAnalysisPage() {
                 </div>
               </div>
 
-              {/* Monthly Budget Trend (line — full width) */}
+              {/* Monthly Budget Trend — full width, amber line */}
               <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 lg:col-span-2">
                 <h2 className="text-lg font-bold text-slate-800 mb-6">Monthly Budget Trend</h2>
                 <div className="h-72">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={monthlyBudgetTrend}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                       <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                       <YAxis
                         tickFormatter={(val) => `₹${val.toLocaleString('en-IN')}`}
                         tick={{ fontSize: 11 }}
                       />
                       <Tooltip
+                        contentStyle={{
+                          background: '#fff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '12px',
+                          boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)',
+                          fontSize: '13px',
+                        }}
                         formatter={(value: number) => [
                           `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
                           'Visit Cost',
@@ -572,10 +749,10 @@ export default function BudgetAnalysisPage() {
                       <Line
                         type="monotone"
                         dataKey="budget"
-                        stroke="#8b6244"
+                        stroke="#F59E0B"
                         strokeWidth={3}
-                        dot={{ r: 4 }}
-                        activeDot={{ r: 6 }}
+                        dot={{ r: 5, fill: '#F59E0B', strokeWidth: 0 }}
+                        activeDot={{ r: 7, fill: '#D97706', stroke: '#FDE68A', strokeWidth: 2 }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -592,8 +769,10 @@ export default function BudgetAnalysisPage() {
                 {
                   key: 'id',
                   label: 'Report ID',
-                  render: (val: string) => (
-                    <span className="font-mono text-xs text-slate-500">{val.slice(0, 8)}…</span>
+                  render: (_: string, row: Report) => (
+                    <span className="font-mono text-xs font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded">
+                      {(row as Report & { serialId?: string }).serialId || row.id.slice(0, 8)}
+                    </span>
                   ),
                 },
                 { key: 'marketerName', label: 'Marketer', sortable: true },
@@ -639,6 +818,38 @@ export default function BudgetAnalysisPage() {
           </div>
         </>
       )}
+
+      {/* Slider CSS */}
+      <style jsx global>{`
+        .range-thumb-amber {
+          pointer-events: none;
+        }
+        .range-thumb-amber::-webkit-slider-thumb {
+          -webkit-appearance: none;
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: #f59e0b;
+          border: 3px solid #ffffff;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+          cursor: pointer;
+          transition: box-shadow 0.2s;
+          pointer-events: auto;
+        }
+        .range-thumb-amber::-webkit-slider-thumb:hover {
+          box-shadow: 0 2px 12px rgba(245, 158, 11, 0.5);
+        }
+        .range-thumb-amber::-moz-range-thumb {
+          width: 20px;
+          height: 20px;
+          border-radius: 50%;
+          background: #f59e0b;
+          border: 3px solid #ffffff;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+          cursor: pointer;
+          pointer-events: auto;
+        }
+      `}</style>
     </div>
   );
 }

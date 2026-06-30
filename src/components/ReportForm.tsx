@@ -80,14 +80,14 @@ const allActivityFields: ActivityFieldConfig = {
     ...commonFields,
   ],
   'Campaigns conducted': [
-    { key: 'campaignName', label: 'Campaign Name', type: 'text' },
-    { key: 'campaignLocation', label: 'Campaign Location', type: 'text' },
-    { key: 'campaignDate', label: 'Campaign Date', type: 'date' },
-    { key: 'participantsCount', label: 'Number of Participants', type: 'number' },
-    { key: 'objective', label: 'Objective', type: 'textarea' },
-    { key: 'outcome', label: 'Outcome', type: 'textarea' },
-    { key: 'remarks', label: 'Remarks', type: 'textarea' },
-    ...commonFields,
+    { key: 'campaignsCount', label: 'No. of Campaigns Conducted', type: 'number' },
+    { key: 'institution', label: 'Institution', type: 'text' },
+    { key: 'location', label: 'Location', type: 'text' },
+    { key: 'studentsAttended', label: 'No. of Students Attended', type: 'number' },
+    { key: 'studentsRegistered', label: 'No. of Students Registered', type: 'number' },
+    { key: 'studentsList', label: 'List of Students Captured', type: 'textarea' },
+    { key: 'visitCost', label: 'Cost of Visit', type: 'number' },
+    { key: 'marketingObservation', label: 'Marketing Observation', type: 'textarea' },
   ],
   'Participation in conferences': [
     { key: 'conferencesAttended', label: 'No. of Conferences Attended', type: 'number' },
@@ -452,9 +452,15 @@ export const ReportForm: React.FC<ReportFormProps> = ({
                   name={field.key}
                   value={formData.dynamicFields[field.key] || ''}
                   onChange={handleInputChange}
-                  placeholder={`Enter ${field.label.toLowerCase()}`}
-                  rows={3}
-                  className={`w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#a67b5b] resize-none ${
+                  placeholder={
+                    field.key === 'studentsList'
+                      ? 'Enter student names, one per line or comma-separated...'
+                      : field.key === 'marketingObservation'
+                      ? 'Share your marketing insights and observations from this visit...'
+                      : `Enter ${field.label.toLowerCase()}`
+                  }
+                  rows={field.key === 'studentsList' ? 6 : 4}
+                  className={`w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#a67b5b] resize-y ${
                     validationErrors[field.key] ? 'border-red-500' : 'border-[#d6b88c]'
                   }`}
                 />

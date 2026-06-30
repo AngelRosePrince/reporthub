@@ -19,6 +19,16 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // Generate initials from user name
+  const getInitials = (name: string) => {
+    return name
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
   return (
     <nav className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
       <div className="w-full px-6 lg:px-8">
@@ -37,21 +47,29 @@ export const Navbar: React.FC = () => {
 
           {/* RIGHT SIDE */}
           {user ? (
-            <div className="flex items-start ml-auto">
+            <div className="flex items-center gap-3 ml-auto">
 
-              {/* USER INFO */}
-              <div className="flex flex-col items-start mr-8">
-                <Link
-                  href="/profile"
-                  className="text-sm font-semibold text-slate-900 hover:text-amber-800 transition"
-                >
-                  {user.name}
-                </Link>
+              {/* PROFILE AVATAR + USER INFO */}
+              <Link
+                href="/profile"
+                className="flex items-center gap-3 px-3 py-1.5 rounded-xl hover:bg-amber-50 transition group"
+                title="Go to Profile"
+              >
+                {/* Avatar Circle */}
+                <div className="w-9 h-9 rounded-full bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center text-white text-sm font-bold shadow-sm flex-shrink-0 group-hover:shadow-md transition-shadow">
+                  {getInitials(user.name)}
+                </div>
 
-                <span className="text-xs text-slate-500 mt-1">
-                  {user.email}
-                </span>
-              </div>
+                {/* Name + Email */}
+                <div className="flex flex-col items-start leading-tight">
+                  <span className="text-sm font-semibold text-slate-900 group-hover:text-amber-800 transition">
+                    {user.name}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {user.email}
+                  </span>
+                </div>
+              </Link>
 
               {/* LOGOUT BUTTON */}
               <button
